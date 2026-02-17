@@ -1,0 +1,207 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>City Runner Fixed</title>
+<style>
+body{margin:0;overflow:hidden;font-family:Arial;background:#87CEEB;}
+canvas{display:block;margin:auto;}
+#scoreBoard{position:absolute;top:10px;left:10px;font-size:20px;color:white;text-shadow:1px 1px 2px black;}
+#distanceBoard{position:absolute;top:10px;right:10px;font-size:20px;color:white;text-shadow:1px 1px 2px black;}
+#controls{position:absolute;bottom:10px;width:100%;display:flex;justify-content:center;gap:20px;}
+.control-btn{width:80px;height:60px;background:rgba(255,255,255,0.2);color:white;font-size:20px;border:none;border-radius:10px;cursor:pointer;}
+.control-btn:active{background: rgba(255,255,255,0.5);}
+#retryBtn{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);padding:15px 30px;font-size:22px;background:rgba(0,0,0,0.7);color:white;border:none;border-radius:10px;cursor:pointer;display:none;}
+</style>
+</head>
+<body>
+
+<div id="scoreBoard">Score: 0</div>
+<div id="distanceBoard">Distance: 0m</div>
+<canvas id="game" width="400" height="600"></canvas>
+
+<div id="controls">
+    <button class="control-btn" id="leftBtn">⬅</button>
+    <button class="control-btn" id="rightBtn">➡</button>
+</div>
+
+<button id="retryBtn">RETRY</button>
+
+<audio id="bgMusic" loop>
+    <source src="https://www.soundhelix.com/examples/mp3/SoundHelix-Song-1.mp3" type="audio/mpeg">
+</audio>
+
+<script>
+const canvas=document.getElementById("game");
+const ctx=canvas.getContext("2d");
+
+// --- Player ---
+const lanes=[120,200,280];
+let currentLane=1;
+let player={x:lanes[currentLane]-25,y:450,width:50,height:100};
+let targetX = player.x;
+
+// --- Game variables ---
+let obstacles=[];
+let coins=[];
+let speed=5;
+let score=0;
+let distance=0;
+let gameOver=false;
+let spawnObstacleInterval=null;
+let spawnCoinInterval=null;
+
+// --- Retry ---
+const retryBtn=document.getElementById("retryBtn");
+retryBtn.onclick=()=>{ showAdThenRestart(); }
+
+// --- Images ---
+let images={
+    player:new Image(),
+    obstacles:[],
+    bg:new Image()
+};
+images.player.src="https://i.ibb.co/3vY2hK9/player-car.png";
+images.obstacles.push(new Image()); images.obstacles[0].src="https://i.ibb.co/QF7XxM2/obstacle1.png";
+images.obstacles.push(new Image()); images.obstacles[1].src="https://i.ibb.co/HP7M1T3/obstacle2.png";
+images.bg.src="https://i.ibb.co/2n3LQ7d/city-bg.png";
+
+// --- Scrolling background ---
+let bgY1=0;
+let bgY2=-canvas.height;
+
+// --- Spawn ---
+function spawnObstacle(){ if(!gameOver){
+    let lane=Math.floor(Math.random()*3);
+    let img=images.obstacles[Math.floor(Math.random()*images.obstacles.length)];
+    obstacles.push({x:lanes[lane]-25,y:-100,width:50,height:100,img:img});
+}}
+
+function spawnCoin(){ if(!gameOver){
+    let lane=Math.floor(Math.random()*3);
+    coins.push({x:lanes[lane]-15,y:-80,width:30,height:30});
+}}
+
+// --- Draw ---
+function drawBackground(){
+    ctx.drawImage(images.bg,0,bgY1,400,600);
+    ctx.drawImage(images.bg,0,bgY2,400,600);
+}
+function drawRoad(){
+    ctx.fillStyle="#444"; ctx.fillRect(80,0,240,600);
+    ctx.strokeStyle="white"; ctx.lineWidth=4; ctx.setLineDash([20,20]);
+    ctx.beginPath();
+    ctx.moveTo(160,0); ctx.lineTo(160,600);
+    ctx.moveTo(240,0); ctx.lineTo(240,600);
+    ctx.stroke();
+    ctx.setLineDash([]);
+}
+function drawPlayer(){ ctx.drawImage(images.player,player.x,player.y,player.width,player.height); }
+function drawObstacles(){ obstacles.forEach(o=>ctx.drawImage(o.img,o.x,o.y,o.width,o.height)); }
+function drawCoins(){ coins.forEach(c=>{
+    ctx.fillStyle="gold"; ctx.beginPath();
+    ctx.arc(c.x+15,c.y+15,15,0,Math.PI*2);
+    ctx.fill();
+}); }
+
+// --- Update ---
+function updateObstacles(){ obstacles.forEach(o=>o.y+=speed); obstacles=obstacles.filter(o=>o.y<700); }
+function updateCoins(){ coins.forEach(c=>c.y+=speed); coins=coins.filter(c=>c.y<700); }
+
+function detectCollision(){
+    obstacles.forEach(o=>{
+        if(player.x<o.x+o.width && player.x+player.width>o.x &&
+           player.y<o.y+o.height && player.y+player.height>o.y){
+            gameOver=true;
+            retryBtn.style.display="block";
+        }
+    });
+    coins.forEach((c,i)=>{
+        if(player.x<c.x+c.width && player.x+player.width>c.x &&
+           player.y<c.y+c.height && player.y+player.height>c.y){
+            coins.splice(i,1);
+            score+=50;
+        }
+    });
+}
+
+// --- Game loop ---
+function update(){
+    if(gameOver) return;
+
+    ctx.clearRect(0,0,400,600);
+
+    // Scroll background
+    bgY1+=speed; bgY2+=speed;
+    if(bgY1>=canvas.height) bgY1=-canvas.height;
+    if(bgY2>=canvas.height) bgY2=-canvas.height;
+
+    drawBackground();
+    drawRoad();
+    drawPlayer();
+    drawObstacles();
+    drawCoins();
+
+    updateObstacles();
+    updateCoins();
+    detectCollision();
+
+    // Smooth movement
+    player.x += (targetX - player.x)*0.2;
+
+    score++; distance=Math.floor(score/5);
+    document.getElementById("scoreBoard").textContent="Score: "+score;
+    document.getElementById("distanceBoard").textContent="Distance: "+distance+"m";
+
+    requestAnimationFrame(update);
+}
+
+// --- Controls ---
+function moveLeft(){ if(currentLane>0){ currentLane--; targetX=lanes[currentLane]-25; } }
+function moveRight(){ if(currentLane<2){ currentLane++; targetX=lanes[currentLane]-25; } }
+document.getElementById("leftBtn").addEventListener("click",moveLeft);
+document.getElementById("rightBtn").addEventListener("click",moveRight);
+document.addEventListener("keydown",(e)=>{
+    if(e.key==="ArrowLeft") moveLeft();
+    if(e.key==="ArrowRight") moveRight();
+});
+
+// --- Restart ---
+function restartGame(){
+    obstacles=[]; coins=[]; score=0; distance=0; speed=5; gameOver=false;
+    targetX=lanes[currentLane]-25;
+    retryBtn.style.display="none";
+    clearInterval(spawnObstacleInterval);
+    clearInterval(spawnCoinInterval);
+    spawnObstacleInterval=setInterval(spawnObstacle,1000);
+    spawnCoinInterval=setInterval(spawnCoin,1500);
+    update();
+}
+
+// --- AdMob placeholder ---
+function showAdThenRestart(){
+    alert("Ad would appear here. Close to continue.");
+    restartGame();
+}
+
+// --- Background music ---
+const bgMusic=document.getElementById("bgMusic");
+canvas.addEventListener("click",()=>{ bgMusic.play(); },{once:true});
+
+// --- Start game after images load ---
+let assetsLoaded=0;
+function checkLoad(){ assetsLoaded++; if(assetsLoaded===4) startGame(); }
+images.player.onload=checkLoad;
+images.bg.onload=checkLoad;
+images.obstacles[0].onload=checkLoad;
+images.obstacles[1].onload=checkLoad;
+
+function startGame(){
+    spawnObstacleInterval=setInterval(spawnObstacle,1000);
+    spawnCoinInterval=setInterval(spawnCoin,1500);
+    update();
+}
+</script>
+</body>
+</html>
